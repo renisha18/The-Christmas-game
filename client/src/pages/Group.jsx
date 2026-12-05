@@ -4,6 +4,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../api.js";
 import Page from "../components/Page.jsx";
 import Modal from "../components/Modal.jsx";
+import DareComposer, { cleanDares } from "../components/DareComposer.jsx";
 
 // Chits shuffle on their own when they appear, then settle so one can be tapped.
 function ShuffleChits({ members, onPick, disabled }) {
@@ -81,7 +82,7 @@ export default function Group() {
   const [daresError, setDaresError] = useState("");
   const [showDare, setShowDare] = useState(false);
   const [confirmDare, setConfirmDare] = useState(false);
-  const [dareText, setDareText] = useState("");
+  const [dareTexts, setDareTexts] = useState([""]);
   const [dareSending, setDareSending] = useState(false);
   const [dareError, setDareError] = useState("");
   const [toast, setToast] = useState("");
@@ -130,14 +131,22 @@ export default function Group() {
     setShowDare(true);
   }
 
+  function reviewDares() {
+    if (!cleanDares(dareTexts).length) return setDareError("Write your dare first.");
+    setDareError("");
+    setShowDare(false);
+    setConfirmDare(true);
+  }
+
   async function sendDare() {
     setDareSending(true);
     setDareError("");
     try {
-      await api(`/groups/${id}/dares`, { method: "POST", body: { text: dareText.trim() } });
+      const list = cleanDares(dareTexts);
+      await api(`/groups/${id}/dares`, { method: "POST", body: { texts: list } });
       setConfirmDare(false);
-      setDareText("");
-      setToast("Dare sent to your Chris-Child!");
+      setDareTexts([""]);
+      setToast(`${list.length} ${list.length === 1 ? "dare" : "dares"} sent \u{1F381}`);
       loadDares();
     } catch (err) {
       setDareError(err.message);
@@ -456,7 +465,7 @@ export default function Group() {
             <section className="panel">
               <h2>Send a dare</h2>
               <p className="muted">Challenge your Chris-Child. They won&apos;t know it&apos;s you.</p>
-              <button type="button" onClick={openDare} disabled={!group.drawn}>Send a dare</button>
+              <DareComposer texts={dareTexts} setTexts={setDareTexts} disabled={!group.drawn} onReview={reviewDares} error={showDare ? "" : dareError} />
               {!group.drawn && <p className="muted">Available after the draw.</p>}
             </section>
           )}
@@ -480,26 +489,8 @@ export default function Group() {
         </aside>
       </div>
 
-      <Modal
-        open={showDare}
-        title="Send a dare"
-        confirmLabel="Send"
-        onConfirm={() => {
-          if (!dareText.trim()) return setDareError("Write your dare first.");
-          setDareError("");
-          setShowDare(false);
-          setConfirmDare(true);
-        }}
-        onClose={() => setShowDare(false)}
-      >
-        <div className="form">
-          <label>
-            Your dare for your Chris-Child
-            <textarea rows={4} maxLength={280} value={dareText} onChange={(e) => setDareText(e.target.value)} />
-          </label>
-          <span className="muted char-count">{dareText.length}/280</span>
-          {dareError && <p className="error" role="alert">{dareError}</p>}
-        </div>
+      <Modal open={showDare} title="Send dares" confirmLabel="Close" onClose={() => setShowDare(false)}>
+        <DareComposer texts={dareTexts} setTexts={setDareTexts} onReview={reviewDares} error={dareError} />
       </Modal>
 
       <Modal
@@ -509,10 +500,12 @@ export default function Group() {
         cancelLabel="Edit"
         busy={dareSending}
         onConfirm={sendDare}
-        onClose={() => { setConfirmDare(false); setShowDare(true); }}
+        onClose={() => { setConfirmDare(false); if (!group.isAdmin) setShowDare(true); }}
       >
-        <p>Send this dare to your Chris-Child?</p>
-        <blockquote className="dare-preview">{dareText.trim()}</blockquote>
+        <p>Send {cleanDares(dareTexts).length === 1 ? "this dare" : "these dares"} to your Chris-Child?</p>
+        <ol className="dare-preview-list">
+          {cleanDares(dareTexts).map((t, i) => <li key={i}><blockquote className="dare-preview">{t}</blockquote></li>)}
+        </ol>
         {dareError && <p className="error" role="alert">{dareError}</p>}
       </Modal>
 

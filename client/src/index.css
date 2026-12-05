@@ -521,3 +521,10 @@ fieldset.manage legend { padding: 0 6px; font-weight: 600; font-size: 0.9rem; }
 .name-chip:hover:not(:disabled) { transform: none; background: var(--kraft); }
 .name-chip:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 @media (max-width: 767px) { .name-chips { grid-template-columns: repeat(2, 1fr); } }
+
+/* Dare composer */
+.dare-row { position: relative; display: flex; flex-direction: column; gap: 4px; }
+.dare-row-label { display: block; font-weight: 600; margin-bottom: 4px; }
+.dare-remove { position: absolute; top: 0; right: 0; min-height: 32px; width: 32px; padding: 0; line-height: 1; border-radius: 50%; }
+.dare-preview-list { list-style: decimal; margin: 8px 0 0; padding-left: 22px; }
+.dare-preview-list .dare-preview { margin: 0 0 8px; }

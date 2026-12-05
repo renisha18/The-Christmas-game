@@ -4,7 +4,8 @@ import { decrypt } from "../lib/crypto.js";
 
 const router = Router();
 const MAX_LEN = 280;
-const MAX_PER_DAY = 10;
+const MAX_PER_DAY = 50;
+const MAX_PER_SEND = 10;
 
 const toId = (v) => {
   const n = Number(v);
@@ -40,9 +41,12 @@ function readiness(ctx) {
 router.post("/groups/:id/dares", async (req, res) => {
   const groupId = toId(req.params.id);
   if (!groupId) return res.status(404).json({ error: "Group not found." });
-  const text = String(req.body?.text ?? "").trim();
-  if (!text) return res.status(400).json({ error: "Write your dare first." });
-  if (text.length > MAX_LEN) return res.status(400).json({ error: `Dares can be at most ${MAX_LEN} characters.` });
+  // Accepts { texts: [] } or the legacy { text }.
+  const raw = Array.isArray(req.body?.texts) ? req.body.texts : [req.body?.text];
+  const texts = raw.map((t) => String(t ?? "").trim()).filter(Boolean);
+  if (!texts.length) return res.status(400).json({ error: "Write your dare first." });
+  if (texts.length > MAX_PER_SEND) return res.status(400).json({ error: `You can send up to ${MAX_PER_SEND} dares at once.` });
+  if (texts.some((t) => t.length > MAX_LEN)) return res.status(400).json({ error: `Dares can be at most ${MAX_LEN} characters.` });
 
   let client;
   try {
@@ -63,17 +67,20 @@ router.post("/groups/:id/dares", async (req, res) => {
       "SELECT COUNT(*)::int AS n FROM dares WHERE from_member_id = $1 AND created_at > now() - interval '24 hours'",
       [ctx.member_id]
     );
-    if (cnt[0].n >= MAX_PER_DAY) {
+    const remaining = Math.max(0, MAX_PER_DAY - cnt[0].n);
+    if (texts.length > remaining) {
       await client.query("ROLLBACK");
-      return res.status(429).json({ error: `You can send up to ${MAX_PER_DAY} dares a day. Try again tomorrow.` });
+      return res.status(429).json({ error: `You can send ${remaining} more today.` });
     }
     const toId_ = Number(decrypt(ctx.assigned_child));
-    await client.query(
-      "INSERT INTO dares (group_id, from_member_id, to_member_id, text) VALUES ($1, $2, $3, $4)",
-      [groupId, ctx.member_id, toId_, text]
-    );
+    for (const text of texts) {
+      await client.query(
+        "INSERT INTO dares (group_id, from_member_id, to_member_id, text) VALUES ($1, $2, $3, $4)",
+        [groupId, ctx.member_id, toId_, text]
+      );
+    }
     await client.query("COMMIT");
-    res.status(201).json({ ok: true });
+    res.status(201).json({ ok: true, count: texts.length });
   } catch (err) {
     if (client) await client.query("ROLLBACK").catch(() => {});
     console.error("Send dare error:", err);
